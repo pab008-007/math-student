@@ -6,6 +6,8 @@
   http://127.0.0.1:8000
 """
 
+from concurrent.futures import Future, ThreadPoolExecutor
+import threading
 import uuid
 from pathlib import Path
 from typing import Any, Literal
@@ -32,6 +34,75 @@ memory = LearningMemory()
 # 内存保存当前进行中的题目会话（隐藏标准答案，防止前端直接看到）
 SESSIONS: dict[str, dict[str, Any]] = {}
 
+# 后台预生成池：孩子看页面/做当前题时，后台悄悄把下一道题生成并验算好，实现点“开始新冒险”秒出！
+_PREFETCH_POOL = ThreadPoolExecutor(max_workers=2)
+_PREFETCH_LOCK = threading.Lock()
+_PREFETCH_FUTURES: dict[tuple[int, str, str], Future] = {}
+
+
+def _generate_bundle(grade: int, theme: str, topic_id: str) -> dict[str, Any]:
+    """实际执行推荐 + LangGraph 出题 + Python 验算。"""
+    theme = theme if theme in THEMES else "dinosaur"
+    mode = "manual"
+    revenge_mistake_id = None
+    weakness_note = ""
+    reason = ""
+
+    if topic_id == "auto":
+        rec = memory.pick_next_recommendation(grade=grade)
+        real_topic_id = rec["topic_id"]
+        mode = rec["mode"]
+        revenge_mistake_id = rec["revenge_mistake_id"]
+        weakness_note = rec["weakness_note"]
+        reason = rec["reason"]
+    else:
+        real_topic_id = topic_id
+        card = kb.get_topic(topic_id, grade=grade)
+        reason = f"自选挑战：{card['topic_name']}" if card else "开始新冒险！"
+
+    gen_out = problem_generator_graph.invoke(
+        {
+            "grade": grade,
+            "topic_id": real_topic_id,
+            "theme": theme,
+            "weakness_note": weakness_note,
+        }
+    )
+    return {
+        "grade": grade,
+        "theme": theme,
+        "topic_id": real_topic_id,
+        "mode": mode,
+        "reason": reason,
+        "revenge_mistake_id": revenge_mistake_id,
+        "gen_out": gen_out,
+    }
+
+
+def _trigger_prefetch(grade: int, theme: str, topic_id: str = "auto", force: bool = False) -> None:
+    """触发后台预生成（非阻塞，立刻返回）。"""
+    theme = theme if theme in THEMES else "dinosaur"
+    key = (grade, theme, topic_id)
+    with _PREFETCH_LOCK:
+        existing = _PREFETCH_FUTURES.get(key)
+        if not force and existing is not None and not existing.cancelled():
+            return
+        _PREFETCH_FUTURES[key] = _PREFETCH_POOL.submit(_generate_bundle, grade, theme, topic_id)
+
+
+def _pop_or_generate(grade: int, theme: str, topic_id: str) -> dict[str, Any]:
+    """优先直接取出后台预生成好的题（毫秒级）；没命中再实时生成。"""
+    theme = theme if theme in THEMES else "dinosaur"
+    key = (grade, theme, topic_id)
+    with _PREFETCH_LOCK:
+        fut = _PREFETCH_FUTURES.pop(key, None)
+    if fut is not None:
+        try:
+            return fut.result(timeout=30)
+        except Exception:
+            pass
+    return _generate_bundle(grade, theme, topic_id)
+
 
 class NewProblemReq(BaseModel):
     grade: int = 3
@@ -52,6 +123,8 @@ def index():
 
 @app.get("/api/init")
 def api_init(grade: int = 3):
+    # 打开页面瞬间就在后台悄悄预生成第一题，等孩子点“开始新冒险”时直接秒出！
+    _trigger_prefetch(grade=grade, theme="dinosaur", topic_id="auto")
     return {
         "grade": grade,
         "profile": memory.get_profile(),
@@ -69,35 +142,18 @@ def api_init(grade: int = 3):
     }
 
 
+@app.post("/api/problem/prefetch")
+def api_prefetch(req: NewProblemReq):
+    """前端切换主题或专题时静默调用，提前在后台把题准备好。"""
+    _trigger_prefetch(grade=req.grade, theme=req.theme, topic_id=req.topic_id)
+    return {"ok": True}
+
+
 @app.post("/api/problem/new")
 def api_new_problem(req: NewProblemReq):
     theme = req.theme if req.theme in THEMES else "dinosaur"
-    mode = "manual"
-    revenge_mistake_id = None
-    weakness_note = ""
-    reason = ""
-
-    if req.topic_id == "auto":
-        rec = memory.pick_next_recommendation(grade=req.grade)
-        topic_id = rec["topic_id"]
-        mode = rec["mode"]
-        revenge_mistake_id = rec["revenge_mistake_id"]
-        weakness_note = rec["weakness_note"]
-        reason = rec["reason"]
-    else:
-        topic_id = req.topic_id
-        card = kb.get_topic(topic_id, grade=req.grade)
-        reason = f"自选挑战：{card['topic_name']}" if card else "开始新冒险！"
-
-    # 调用第 3 步的 LangGraph 出题 + Python 验算闭环
-    gen_out = problem_generator_graph.invoke(
-        {
-            "grade": req.grade,
-            "topic_id": topic_id,
-            "theme": theme,
-            "weakness_note": weakness_note,
-        }
-    )
+    bundle = _pop_or_generate(req.grade, theme, req.topic_id)
+    gen_out = bundle["gen_out"]
     problem = gen_out["problem"]
     session_id = uuid.uuid4().hex[:12]
 
@@ -106,19 +162,24 @@ def api_new_problem(req: NewProblemReq):
         "problem": problem,
         "wrong_count": 0,
         "wrong_inputs": [],
-        "revenge_mistake_id": revenge_mistake_id,
+        "revenge_mistake_id": bundle["revenge_mistake_id"],
         "finished": False,
         "last_diagnosis": "",
+        "theme": theme,
+        "requested_topic_id": req.topic_id,
     }
+
+    # 孩子开始读当前题的同时，后台已经悄悄把下一道备选好！
+    _trigger_prefetch(grade=req.grade, theme=theme, topic_id=req.topic_id)
 
     return {
         "session_id": session_id,
-        "mode": mode,
-        "reason": reason,
+        "mode": bundle["mode"],
+        "reason": bundle["reason"],
         "title": problem.get("title", "数学小探险"),
         "question": problem.get("question", ""),
         "unit": problem.get("unit", ""),
-        "topic_id": problem.get("topic_id", topic_id),
+        "topic_id": problem.get("topic_id", bundle["topic_id"]),
         "theme": theme,
         "attempts": gen_out.get("attempts", 1),
         "verify_ok": gen_out.get("verify_ok", True),
@@ -164,6 +225,14 @@ def api_interact(req: InteractReq):
             diagnosis=sess["last_diagnosis"],
             revenge_mistake_id=sess["revenge_mistake_id"],
         )
+        # 如果本题有错题记录或刚攻克复仇题，刷新后台 auto 预生成，确保下一关精准反映最新学情！
+        if reward.get("mistake_logged") or reward.get("revenge_cleared"):
+            _trigger_prefetch(
+                grade=sess["grade"],
+                theme=sess.get("theme", "dinosaur"),
+                topic_id="auto",
+                force=True,
+            )
 
     return {
         "reply": out.get("reply", ""),

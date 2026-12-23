@@ -531,18 +531,29 @@
           div.classList.add("active");
           document.getElementById("brandEmoji").textContent = t.emoji;
           document.getElementById("mascotAvatar").textContent = t.emoji;
+          triggerPrefetch();
         };
         grid.appendChild(div);
       });
 
       // 渲染专题下拉
       const sel = document.getElementById("topicSelect");
+      sel.onchange = () => triggerPrefetch();
       data.topics.forEach((t) => {
         const opt = document.createElement("option");
         opt.value = t.id;
         opt.textContent = `📘 ${t.name}（难度 ${"★".repeat(t.difficulty)}）`;
         sel.appendChild(opt);
       });
+    }
+
+    function triggerPrefetch() {
+      const topicId = document.getElementById("topicSelect").value;
+      fetch("/api/problem/prefetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grade: 3, theme: currentTheme, topic_id: topicId }),
+      }).catch(() => {});
     }
 
     function updateProfileUI(profile) {
