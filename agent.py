@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 
-from math_tools import check_answer, safe_calc
+from math_tools import calc_time_expr, check_answer, parse_time_str, safe_calc
 from retriever import MathKnowledgeBase
 
 # 加载本项目的 .env（DeepSeek 配置）
@@ -188,9 +188,10 @@ def generate_problem_node(state: GeneratorState) -> dict[str, Any]:
 {{
   "title": "有趣的关卡小标题（6~12字）",
   "question": "生动清晰的应用题题干（2~3句话，数字简单合理，适合三年级）",
-  "expr": "标准Python可计算的四则算式，如 (6 * 3) + 2",
-  "answer": 20,
-  "unit": "答案单位，如 只 / 颗 / 枚 / 米 / 分钟",
+  "answer_type": "number 或 time（只有问“几点几分/什么时刻”时才填 time，其余一律填 number）",
+  "expr": "若 answer_type 为 number 填四则算式如 (6 * 3) + 2；若为 time 必须填标准时刻算式如 09:20 + 45（禁止把几点几分算成几分钟！）",
+  "answer": "若为 number 填整数如 20；若为 time 必须填 HH:MM 字符串如 10:05",
+  "unit": "若为 number 填单位如 只/颗/米/分钟；若为 time 填空字符串 \"\"",
   "highlights": ["题干中必须划重点的2~4个关键词短语，必须是题干里的原文子串"],
   "sub_step": {{
     "prompt": "把这道题拆成第一步：我们先要算出什么？",
@@ -223,12 +224,40 @@ def generate_problem_node(state: GeneratorState) -> dict[str, Any]:
 
 
 def verify_problem_node(state: GeneratorState) -> dict[str, Any]:
-    """节点 3：调用第 1 步的 safe_calc 确定性验算！绝不允许模型出算错的题。"""
+    """节点 3：调用确定性验算守门员！既验算术，也防“问几点几分却答几分钟”的答非所问。"""
     problem = state.get("problem") or {}
-    if not problem.get("question") or not problem.get("expr"):
+    q = str(problem.get("question", ""))
+    expr = str(problem.get("expr", ""))
+    if not q or not expr:
         return {"verify_ok": False, "verify_error": "缺少 question 或 expr 字段"}
 
-    calc = safe_calc(str(problem["expr"]))
+    asks_clock_time = any(k in q for k in ("几点几分", "几时几分", "几点", "什么时刻", "钟表上显示"))
+    is_time_type = problem.get("answer_type") == "time" or (":" in expr) or (":" in str(problem.get("answer", "")))
+
+    if asks_clock_time and not is_time_type:
+        return {
+            "verify_ok": False,
+            "verify_error": "题干问的是“几点几分”，answer_type 必须为 time，expr 必须为 'HH:MM + 分钟数'，answer 必须为 'HH:MM'，不能用分钟数充当答案！",
+        }
+
+    if is_time_type:
+        tcalc = calc_time_expr(expr)
+        if not tcalc["ok"]:
+            return {"verify_ok": False, "verify_error": tcalc["error"]}
+        real_time = tcalc["value"]
+        claimed_t = parse_time_str(str(problem.get("answer", "")))
+        if claimed_t is None or f"{claimed_t[0]:02d}:{claimed_t[1]:02d}" != real_time:
+            return {
+                "verify_ok": False,
+                "verify_error": f"时刻算式 {expr} 算出 {real_time}，与声称答案 {problem.get('answer')} 不一致",
+            }
+        problem["answer_type"] = "time"
+        problem["answer"] = real_time
+        problem["unit"] = ""
+        problem["svg"] = render_diagram_svg(problem.get("diagram"))
+        return {"problem": problem, "verify_ok": True, "verify_error": ""}
+
+    calc = safe_calc(expr)
     if not calc["ok"]:
         return {"verify_ok": False, "verify_error": f"算式无法计算: {calc.get('error')}"}
 
@@ -240,10 +269,11 @@ def verify_problem_node(state: GeneratorState) -> dict[str, Any]:
     if claimed is None or abs(float(real_val) - float(claimed)) > 1e-6:
         return {
             "verify_ok": False,
-            "verify_error": f"算式 {problem['expr']} 算出 {real_val}，与声称答案 {claimed} 不一致",
+            "verify_error": f"算式 {expr} 算出 {real_val}，与声称答案 {claimed} 不一致",
         }
 
     # 验算通过！同时预生成 SVG 线段图
+    problem["answer_type"] = "number"
     problem["answer"] = real_val
     problem["svg"] = render_diagram_svg(problem.get("diagram"))
     return {"problem": problem, "verify_ok": True, "verify_error": ""}

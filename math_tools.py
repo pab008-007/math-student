@@ -80,18 +80,79 @@ def safe_calc(expr: str) -> dict[str, Any]:
         return {"ok": False, "expr": cleaned, "error": str(e)}
 
 
-def check_answer(user_input: str, expected_answer: int | float) -> dict[str, Any]:
-    """确定性批改孩子的回答。
+def parse_time_str(raw: str) -> tuple[int, int] | None:
+    """解析小学生常见的时刻写法，返回 (小时, 分钟)，如 (10, 5)。
 
-    支持以下多种自然输入：
-    - 纯数字："24"
-    - 带单位或文字："24个" / "答：24只恐龙"
-    - 完整等式："3×8=24"（会同时检查等式左边算得对不对！）
-    - 纯算式："3×8"（帮孩子算出结果并比对）
+    支持：10:05 / 10：05 / 10点05分 / 10点5分 / 10点零5分 / 10时5分 / 9点半 / 10点整 / 10点
     """
+    text = raw.strip().replace("：", ":").replace("零", "0").replace(" ", "")
+    # 1. 10:05 或 9:20
+    m = re.search(r"(\d{1,2}):(\d{1,2})", text)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+        if 0 <= h <= 23 and 0 <= mi <= 59:
+            return (h, mi)
+    # 2. 9点半 / 9时半
+    m = re.search(r"(\d{1,2})[点时]半", text)
+    if m:
+        h = int(m.group(1))
+        if 0 <= h <= 23:
+            return (h, 30)
+    # 3. 10点05分 / 10点5分 / 10时5分 / 10点5
+    m = re.search(r"(\d{1,2})[点时](\d{1,2})分?", text)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+        if 0 <= h <= 23 and 0 <= mi <= 59:
+            return (h, mi)
+    # 4. 10点整 / 10点 / 10时
+    m = re.search(r"(\d{1,2})[点时]整?", text)
+    if m:
+        h = int(m.group(1))
+        if 0 <= h <= 23:
+            return (h, 0)
+    return None
+
+
+def calc_time_expr(expr: str) -> dict[str, Any]:
+    """确定性计算时刻加减分钟算式，如 '09:20 + 45' -> '10:05'。"""
+    text = expr.strip().replace("：", ":").replace(" ", "")
+    m = re.fullmatch(r"(\d{1,2}):(\d{1,2})([+-])(\d+)", text)
+    if not m:
+        return {"ok": False, "error": f"时刻算式格式应为 HH:MM+分钟数 或 HH:MM-分钟数，当前为: {expr}"}
+    h, mi, op, delta = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4))
+    if not (0 <= h <= 23 and 0 <= mi <= 59):
+        return {"ok": False, "error": "起始时刻超出有效范围"}
+    total = h * 60 + mi + (delta if op == "+" else -delta)
+    if not (0 <= total < 24 * 60):
+        return {"ok": False, "error": "计算结果跨天，超出小学三年级常见时刻范围"}
+    rh, rmi = divmod(total, 60)
+    return {"ok": True, "expr": text, "value": f"{rh:02d}:{rmi:02d}"}
+
+
+def check_answer(user_input: str, expected_answer: int | float | str) -> dict[str, Any]:
+    """确定性批改孩子的回答（支持纯数字、带单位、算式、以及 HH:MM 时刻）。"""
     raw = user_input.strip()
     if not raw:
         return {"ok": False, "correct": False, "reason": "还没有输入答案哦"}
+
+    # 情况 0：标准答案是时刻（例如 "10:05"）
+    if isinstance(expected_answer, str) and parse_time_str(expected_answer) is not None:
+        exp_t = parse_time_str(expected_answer)
+        user_t = parse_time_str(raw)
+        if user_t is None:
+            return {
+                "ok": False,
+                "correct": False,
+                "reason": "这道题问的是几点几分哦，可以输入像 10:05 或 10点05分 这样的时刻！",
+            }
+        formatted = f"{user_t[0]:02d}:{user_t[1]:02d}"
+        is_right = user_t == exp_t
+        return {
+            "ok": True,
+            "correct": is_right,
+            "parsed_value": formatted,
+            "reason": "时刻完全正确！" if is_right else f"你填的时刻是 {formatted}，再注意 1 小时 = 60 分钟，重新推算一下吧！",
+        }
 
     normalized = normalize_expr(raw)
 

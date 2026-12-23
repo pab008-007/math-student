@@ -664,6 +664,15 @@
       }
     }
 
+    function setMascotText(text) {
+      const safe = String(text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      document.getElementById("mascotText").innerHTML = safe;
+    }
+
     function setMascotStyle(kind, badgeHtml) {
       const bubble = document.getElementById("mascotBubble");
       const badge = document.getElementById("attemptBadge");
@@ -690,7 +699,7 @@
           body: JSON.stringify({ session_id: currentSessionId, action: "submit", user_input: val }),
         });
         const data = await res.json();
-        document.getElementById("mascotText").textContent = data.reply;
+        setMascotText(data.reply);
 
         // 答错时自动触发高亮或线段图，让孩子一眼看清提示！
         if (data.extra && data.extra.auto_highlights && data.extra.auto_highlights.length) {
@@ -751,7 +760,7 @@
           body: JSON.stringify({ session_id: currentSessionId, action: "chat", user_input: q }),
         });
         const data = await res.json();
-        document.getElementById("mascotText").textContent = data.reply;
+        setMascotText(data.reply);
         input.value = "";
       } finally {
         isBusy = false;
