@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>数学小侦探 · 冒险岛</title>
+  <style>
+    :root {
+      --bg: #FFF9EC;
+      --card: #FFFFFF;
+      --ink: #2B2D42;
+      --muted: #6C757D;
+      --primary: #FF8C42;
+      --primary-dark: #E76F25;
+      --teal: #2EC4B6;
+      --blue: #4F86F7;
+      --purple: #9B5DE5;
+      --pink: #EF476F;
+      --yellow: #FFD166;
+      --radius: 22px;
+      --shadow: 0 10px 28px rgba(43, 45, 66, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      background: radial-gradient(circle at top left, #FFF3D6 0%, #FFF9EC 45%, #EBF8FF 100%);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    /* 顶部游戏状态栏 */
+    .topbar {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 18px 20px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 50px; height: 50px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #FF8C42, #FFD166);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      box-shadow: 0 6px 14px rgba(255, 140, 66, 0.3);
+    }
+    .brand h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+    .badge-pill {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 2px 10px;
+      background: #FFF0D4;
+      color: #B45309;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-chip {
+      background: #fff;
+      border: 2px solid #F3E8D2;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-weight: 800;
+      font-size: 15px;
+      display: flex; align-items: center; gap: 6px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.04);
+      transition: transform 0.2s;
+    }
+    .stat-chip.pop { transform: scale(1.18); }
+    .parent-btn {
+      background: transparent;
+      border: 1.5px dashed #B8B8C7;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .parent-btn:hover { background: #fff; color: var(--ink); border-color: var(--ink); }
+
+    /* 主舞台 */
+    .container {
+      max-width: 980px;
+      margin: 12px auto 48px;
+      padding: 0 20px;
+    }
+
+    .panel {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      border: 2px solid #F5EFE0;
+      margin-bottom: 18px;
+    }
+
+    /* 选主题 & 选关 */
+    .section-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 0 0 12px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .themes-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .theme-card {
+      border: 2.5px solid #EFECE6;
+      border-radius: 18px;
+      padding: 14px 10px;
+      text-align: center;
+      cursor: pointer;
+      background: #FFFEFA;
+      transition: all 0.2s;
+    }
+    .theme-card:hover { transform: translateY(-3px); border-color: var(--yellow); }
+    .theme-card.active {
+      border-color: var(--primary);
+      background: #FFF6EA;
+      box-shadow: 0 6px 16px rgba(255, 140, 66, 0.18);
+    }
+    .theme-emoji { font-size: 34px; display: block; margin-bottom: 6px; }
+    .theme-name { font-weight: 800; font-size: 14px; }
+
+    .launch-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .topic-select {
+      flex: 1;
+      min-width: 240px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: 2px solid #E9E2D0;
+      font-size: 15px;
+      font-weight: 600;
+      background: #FFFDF9;
+      color: var(--ink);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #FF8C42, #FF6B35);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      padding: 13px 26px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(255, 107, 53, 0.32);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(255, 107, 53, 0.4); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    /* 破案答题区 */
+    .stage { display: none; }
+    .stage.visible { display: block; }
+
+    .mission-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .mission-title { font-size: 20px; font-weight: 900; margin: 0; }
+    .mode-tag {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      background: #E0F7FA;
+      color: #00796B;
+    }
+    .mode-tag.revenge {
+      background: #FFE5EC;
+      color: #D90429;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .question-box {
+      background: #FFFDF5;
+      border: 2.5px solid #FFE29A;
+      border-radius: 18px;
+      padding: 20px 22px;
+      font-size: 20px;
+      line-height: 1.75;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .hl {
+      background: #FFE066;
+      padding: 2px 6px;
+      border-radius: 8px;
+      box-shadow: 0 2px 0 #F4A261;
+    }
+
+    /* 3 个魔法求助按钮 */
+    .magic-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .magic-btn {
+      flex: 1;
+      min-width: 140px;
+      border: 2px solid transparent;
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .magic-btn:hover { transform: translateY(-2px); }
+    .magic-hl { background: #FFF3CD; color: #9A6700; border-color: #FFD166; }
+    .magic-svg { background: #E3F2FD; color: #1565C0; border-color: #90CAF9; }
+    .magic-split { background: #F3E5F5; color: #6A1B9A; border-color: #CE93D8; }
+
+    /* 图解 & 拆步卡片 */
+    .helper-area {
+      display: none;
+      margin-bottom: 16px;
+      padding: 16px;
+      border-radius: 16px;
+      background: #F8FAFC;
+      border: 2px solid #E2E8F0;
+    }
+    .helper-area.visible { display: block; }
+    .substep-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .substep-opt {
+      text-align: left;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 2px solid #D8B4FE;
+      background: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .substep-opt:hover { background: #FAF5FF; }
+    .substep-opt.correct { background: #DCFCE7; border-color: #22C55E; color: #166534; }
+    .substep-opt.wrong { background: #FEE2E2; border-color: #EF4444; color: #991B1B; }
+
+    /* 小助手对话区 */
+    .mascot-bubble {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      background: #F0F9FF;
+      border: 2px solid #BAE6FD;
+      border-radius: 18px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+    .mascot-avatar {
+      font-size: 38px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .mascot-text {
+      font-size: 16px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+    }
+
+    /* 输入答题栏 */
+    .input-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .answer-input {
+      flex: 1;
+      min-width: 220px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      border: 2.5px solid #D8E2DC;
+      font-size: 18px;
+      font-weight: 700;
+      outline: none;
+    }
+    .answer-input:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(79,134,247,0.15); }
+    .btn-chat {
+      background: #EEF2FF;
+      color: #4338CA;
+      border: 2px solid #C7D2FE;
+      border-radius: 16px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .next-bar {
+      display: none;
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #DCFCE7, #FEF9C3);
+      border: 2px solid #86EFAC;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .next-bar.visible { display: flex; }
+
+    /* 家长悄悄看弹窗 */
+    .modal-mask {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 999;
+      align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      width: 100%; max-width: 720px;
+      max-height: 85vh; overflow-y: auto;
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+    .progress-item { margin-bottom: 10px; }
+    .progress-label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .progress-track { height: 10px; background: #F1F5F9; border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.4s; }
+    .mistake-card {
+      border: 1.5px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      font-size: 14px;
+      background: #FAFAFA;
+    }
+    .tag-ok { background: #DCFCE7; color: #166534; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .tag-todo { background: #FFE4E6; color: #BE123C; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+
+    #confettiCanvas {
+      position: fixed; inset: 0; pointer-events: none; z-index: 998;
+    }
+
+    @media (max-width: 680px) {
+      .themes-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" id="brandEmoji">🦖</div>
+      <div>
+        <h1>数学小侦探 · 冒险岛</h1>
+        <span class="badge-pill" id="badgeText">🌱 数学小萌新</span>
+      </div>
+    </div>
+    <div class="stats-bar">
+      <div class="stat-chip" id="starChip">⭐ <span id="starCount">0</span> 颗星</div>
+      <div class="stat-chip" id="streakChip">🔥 <span id="streakCount">0</span> 连击</div>
+      <button class="parent-btn" onclick="openParentModal()">👀 家长悄悄看</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 选主题 & 开始关卡 -->
+    <section class="panel">
+      <div class="section-title">🗺️ 第一步：选一个喜欢的探险世界！</div>
+      <div class="themes-grid" id="themesGrid"></div>
+
+      <div class="launch-row">
+        <select class="topic-select" id="topicSelect">
+          <option value="auto">✨ 智能寻宝（自动找薄弱点 / 错题复仇战）</option>
+        </select>
+        <button class="btn-primary" id="startBtn" onclick="startNewProblem()">🚀 开始新冒险！</button>
+      </div>
+    </section>
+
+    <!-- 破案主舞台 -->
+    <section class="panel stage" id="stage">
+      <div class="mission-header">
+        <h2 class="mission-title" id="missionTitle">关卡加载中...</h2>
+        <span class="mode-tag" id="modeTag">三年级应用题</span>
+      </div>
+
+      <div class="question-box" id="questionBox"></div>
+
+      <!-- 3 个魔法求助按钮 -->
+      <div class="magic-bar">
+        <button class="magic-btn magic-hl" onclick="doMagic('highlight')">🔍 划重点</button>
+        <button class="magic-btn magic-svg" onclick="doMagic('diagram')">🎨 画图看</button>
+        <button class="magic-btn magic-split" onclick="doMagic('split')">🧩 拆一步</button>
+      </div>
+
+      <!-- 线段图 / 拆步互动区 -->
+      <div class="helper-area" id="diagramArea"></div>
+      <div class="helper-area" id="splitArea"></div>
+
+      <!-- 小助手对话气泡 -->
+      <div class="mascot-bubble">
+        <div class="mascot-avatar" id="mascotAvatar">🦖</div>
+        <div class="mascot-text" id="mascotText">小侦探你好！仔细读一读题目，把你的答案或算式填在下面吧；如果有点绕，随时点上面的魔法按钮哦！</div>
+      </div>
+
+      <!-- 答题 & 自由提问 -->
+      <div class="input-row">
+        <input
+          class="answer-input"
+          id="answerInput"
+          placeholder="填数字（如 20）或算式（如 6×3+2=20）..."
+          onkeydown="if(event.key==='Enter') submitAnswer()"
+        />
+        <button class="btn-primary" id="submitBtn" onclick="submitAnswer()">发射答案 🚀</button>
+        <button class="btn-chat" id="chatBtn" onclick="askAssistant()">💬 问小助手</button>
+      </div>
+
+      <!-- 通关/下一题条 -->
+      <div class="next-bar" id="nextBar">
+        <div style="font-weight:800;font-size:16px;" id="rewardText">🎉 太棒啦！获得星星奖励！</div>
+        <button class="btn-primary" onclick="startNewProblem()">继续下一关 ➡️</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 家长悄悄看弹窗 -->
+  <div class="modal-mask" id="parentModal" onclick="if(event.target===this) closeParentModal()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h2 style="margin:0;font-size:20px;">👀 家长悄悄看 · 三年级学情与错题本</h2>
+        <button class="parent-btn" onclick="closeParentModal()">关闭 ✕</button>
+      </div>
+      <div id="parentContent">加载中...</div>
+    </div>
+  </div>
+
+  <script>
+    let currentTheme = "dinosaur";
+    let themeEmojiMap = { dinosaur: "🦖", space: "🚀", bakery: "🧁", zoo: "🐼" };
+    let currentSessionId = null;
+    let rawQuestion = "";
+    let isBusy = false;
+
+    async function initApp() {
+      const res = await fetch("/api/init?grade=3");
+      const data = await res.json();
+      updateProfileUI(data.profile);
+
+      // 渲染主题卡
+      const grid = document.getElementById("themesGrid");
+      grid.innerHTML = "";
+      data.themes.forEach((t) => {
+        themeEmojiMap[t.id] = t.emoji;
+        const div = document.createElement("div");
+        div.className = "theme-card" + (t.id === currentTheme ? " active" : "");
+        div.innerHTML = `<span class="theme-emoji">${t.emoji}</span><div class="theme-name">${t.name}</div>`;
+        div.onclick = () => {
+          currentTheme = t.id;
+          document.querySelectorAll(".theme-card").forEach((el) => el.classList.remove("active"));
+          div.classList.add("active");
+          document.getElementById("brandEmoji").textContent = t.emoji;
+          document.getElementById("mascotAvatar").textContent = t.emoji;
+        };
+        grid.appendChild(div);
+      });
+
+      // 渲染专题下拉
+      const sel = document.getElementById("topicSelect");
+      data.topics.forEach((t) => {
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.textContent = `📘 ${t.name}（难度 ${"★".repeat(t.difficulty)}）`;
+        sel.appendChild(opt);
+      });
+    }
+
+    function updateProfileUI(profile) {
+      if (!profile) return;
+      document.getElementById("starCount").textContent = profile.stars;
+      document.getElementById("streakCount").textContent = profile.streak;
+      document.getElementById("badgeText").textContent = profile.badge;
+      const chip = document.getElementById("starChip");
+      chip.classList.add("pop");
+      setTimeout(() => chip.classList.remove("pop"), 300);
+    }
+
+    async function startNewProblem() {
+      if (isBusy) return;
+      isBusy = true;
+      const btn = document.getElementById("startBtn");
+      btn.disabled = true;
+      btn.textContent = "🎲 正在编故事 & 验算题目...";
+
+      try {
+        const topicId = document.getElementById("topicSelect").value;
+        const res = await fetch("/api/problem/new", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grade: 3, theme: currentTheme, topic_id: topicId }),
+        });
+        const data = await res.json();
+        currentSessionId = data.session_id;
+        rawQuestion = data.question;
+
+        document.getElementById("stage").classList.add("visible");
+        document.getElementById("missionTitle").textContent = `${themeEmojiMap[currentTheme] || "🦖"} ${data.title}`;
+        const tag = document.getElementById("modeTag");
+        tag.textContent = data.mode === "revenge" ? "🔥 错题复仇战！" : data.reason;
+        tag.className = "mode-tag" + (data.mode === "revenge" ? " revenge" : "");
+
+        document.getElementById("questionBox").textContent = rawQuestion;
+        document.getElementById("diagramArea").classList.remove("visible");
+        document.getElementById("diagramArea").innerHTML = "";
+        document.getElementById("splitArea").classList.remove("visible");
+        document.getElementById("splitArea").innerHTML = "";
+        document.getElementById("nextBar").classList.remove("visible");
+        document.getElementById("answerInput").value = "";
+        document.getElementById("answerInput").disabled = false;
+        document.getElementById("submitBtn").disabled = false;
+        document.getElementById("mascotText").textContent =
+          "新案子来啦！小侦探先慢慢读题，填数字或算式都可以；卡壳了就点上面的 🔍划重点、🎨画图看 或 🧩拆一步 哦！";
+        document.getElementById("answerInput").focus();
+      } catch (e) {
+        alert("出题失败，请检查后端是否运行中：" + e);
+      } finally {
+        isBusy = false;
+        btn.disabled = false;
+        btn.textContent = "🚀 开始新冒险！";
+      }
+    }
+
+    function highlightQuestion(keywords) {
+      let safe = rawQuestion.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      (keywords || []).forEach((kw) => {
+        if (!kw) return;
+        const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        safe = safe.replace(new RegExp(esc, "g"), `<span class="hl">${kw}</span>`);
+      });
+      document.getElementById("questionBox").innerHTML = safe;
+    }
+
+    async function doMagic(action) {
+      if (!currentSessionId || isBusy) return;
+      const res = await fetch("/api/problem/interact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: currentSessionId, action }),
+      });
+      const data = await res.json();
+      document.getElementById("mascotText").textContent = data.reply;
+
+      if (action === "highlight" && data.extra.highlights) {
+        highlightQuestion(data.extra.highlights);
+      }
+      if (action === "diagram") {
+        const box = document.getElementById("diagramArea");
+        box.innerHTML = data.extra.svg || "<div style='color:#666'>这道题暂无图解，试试点【拆一步】吧！</div>";
+        box.classList.add("visible");
+      }
+      if (action === "split" && data.extra.sub_step) {
+        const sub = data.extra.sub_step;
+        const box = document.getElementById("splitArea");
+        box.innerHTML = `<div style="font-weight:800;font-size:15px;">🧩 第一步小挑战：${sub.prompt || ""}</div><div class="substep-options" id="subOpts"></div>`;
+        const optsDiv = box.querySelector("#subOpts");
+        (sub.options || []).forEach((optText, idx) => {
+          const b = document.createElement("button");
+          b.className = "substep-opt";
+          b.textContent = `${String.fromCharCode(65 + idx)}. ${optText}`;
+          b.onclick = () => {
+            if (idx === sub.correct_index) {
+              b.classList.add("correct");
+              document.getElementById("mascotText").textContent = "👏 选对啦！" + (sub.explanation || "顺着这一步往下算，答案马上就出来啦！");
+            } else {
+              b.classList.add("wrong");
+              document.getElementById("mascotText").textContent = "再想想哦～我们第一步需要先找出最关键的中间数字！";
+            }
+          };
+          optsDiv.appendChild(b);
+        });
+        box.classList.add("visible");
+      }
+    }
+
+    async function submitAnswer() {
+      const input = document.getElementById("answerInput");
+      const val = input.value.trim();
+      if (!currentSessionId || !val || isBusy) return;
+
+      isBusy = true;
+      document.getElementById("submitBtn").disabled = true;
+      document.getElementById("mascotText").textContent = "🔎 小助手正在核对算式...";
+
+      try {
+        const res = await fetch("/api/problem/interact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: currentSessionId, action: "submit", user_input: val }),
+        });
+        const data = await res.json();
+        document.getElementById("mascotText").textContent = data.reply;
+
+        if (data.solved || data.reveal_solution) {
+          input.disabled = true;
+          const nextBar = document.getElementById("nextBar");
+          nextBar.classList.add("visible");
+          if (data.reward) {
+            updateProfileUI(data.reward.profile);
+            const extraMsg = data.reward.revenge_cleared ? " 🏆 旧错题成功攻克！" : "";
+            document.getElementById("rewardText").textContent = data.solved
+              ? `🎉 破案成功！获得 ⭐ +${data.reward.earned_stars} 颗星！${extraMsg}`
+              : `💪 坚持学完真棒！获得鼓励星 ⭐ +${data.reward.earned_stars}，已收入错题本！`;
+          }
+          if (data.solved) fireConfetti();
+        } else {
+          input.value = "";
+          input.focus();
+          document.getElementById("submitBtn").disabled = false;
+        }
+      } finally {
+        isBusy = false;
+      }
+    }
+
+    async function askAssistant() {
+      const input = document.getElementById("answerInput");
+      const q = input.value.trim();
+      if (!currentSessionId || !q || isBusy) {
+        document.getElementById("mascotText").textContent = "在输入框里写下你的问题（比如“为什么不能直接加 2？”），再点【💬 问小助手】哦！";
+        return;
+      }
+      isBusy = true;
+      document.getElementById("mascotText").textContent = "💭 小助手正在思考怎么讲最清楚...";
+      try {
+        const res = await fetch("/api/problem/interact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: currentSessionId, action: "chat", user_input: q }),
+        });
+        const data = await res.json();
+        document.getElementById("mascotText").textContent = data.reply;
+        input.value = "";
+      } finally {
+        isBusy = false;
+      }
+    }
+
+    async function openParentModal() {
+      document.getElementById("parentModal").classList.add("open");
+      const box = document.getElementById("parentContent");
+      box.innerHTML = "加载学情数据中...";
+      const res = await fetch("/api/parent/report?grade=3");
+      const r = await res.json();
+
+      let html = `
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+          <div class="stat-chip">⭐ 总星星：${r.profile.stars}</div>
+          <div class="stat-chip">✅ 累计破案：${r.profile.total_solved} 题</div>
+          <div class="stat-chip">🔥 最高连击：${r.profile.best_streak}</div>
+        </div>
+        <h3 style="margin:12px 0 8px;">📊 各专题掌握度（重点关注：${r.weakest_topics.join("、")}）</h3>
+      `;
+      r.topics.forEach((t) => {
+        const color = t.mastery_score >= 75 ? "#22C55E" : t.mastery_score >= 50 ? "#F59E0B" : "#EF4444";
+        html += `
+          <div class="progress-item">
+            <div class="progress-label">
+              <span>${t.topic_name}</span>
+              <span>${t.mastery_score}%（练过 ${t.attempts} 次，错 ${t.total_wrong} 次）</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${t.mastery_score}%;background:${color};"></div></div>
+          </div>
+        `;
+      });
+
+      html += `<h3 style="margin:18px 0 8px;">📓 错题本（最近 ${r.mistakes.length} 条）</h3>`;
+      if (!r.mistakes.length) {
+        html += `<p style="color:#666;">目前还没有错题记录，继续保持！</p>`;
+      } else {
+        r.mistakes.forEach((m) => {
+          html += `
+            <div class="mistake-card">
+              <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                <strong>${m.title}</strong>
+                <span class="${m.mastered ? "tag-ok" : "tag-todo"}">${m.mastered ? "✅ 已复仇攻克" : "🔥 待变式巩固"}</span>
+              </div>
+              <div style="margin-bottom:4px;">${m.question}</div>
+              <div style="color:#555;font-size:13px;">标准算式：<code>${m.expr} = ${m.answer}</code> ｜ 孩子曾填：${JSON.stringify(m.wrong_inputs)}</div>
+              <div style="color:#B45309;font-size:13px;margin-top:3px;">诊断：${m.diagnosis}</div>
+            </div>
+          `;
+        });
+      }
+      box.innerHTML = html;
+    }
+
+    function closeParentModal() {
+      document.getElementById("parentModal").classList.remove("open");
+    }
+
+    /* 轻量彩带撒花动画 */
+    function fireConfetti() {
+      const canvas = document.getElementById("confettiCanvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ["#FF8C42", "#FFD166", "#2EC4B6", "#4F86F7", "#EF476F", "#9B5DE5"];
+      const pieces = Array.from({ length: 80 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 120,
+        r: 5 + Math.random() * 6,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 3 + Math.random() * 5,
+        c: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * 360,
+      }));
+      let frames = 0;
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach((p) => {
+          p.x += p.vx; p.y += p.vy; p.rot += 6;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.c;
+          ctx.fillRect(-p.r / 2, -p.r / 2, p.r, p.r * 1.4);
+          ctx.restore();
+        });
+        if (++frames < 95) requestAnimationFrame(tick);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      tick();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
