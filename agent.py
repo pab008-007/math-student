@@ -417,6 +417,7 @@ def guide_node(state: TutorState) -> dict[str, Any]:
             "extra_payload": {"steps": problem.get("steps", []), "answer": problem["answer"]},
         }
 
+    extra: dict[str, Any] = {}
     # 如果孩子列对了算式但算术算错了（如 3×8=26），直接秒回精准算术提醒！
     if res.get("left_value") is not None:
         reply = f"💡 哎呀差一点点！{res.get('reason')} 算式思路很接近啦，重新仔细算一遍试试！"
@@ -425,16 +426,19 @@ def guide_node(state: TutorState) -> dict[str, Any]:
         reply = f"🙂 {res.get('reason')} 如果卡住了，可以点上面的 🔍划重点 或 🎨画图看 找线索哦！"
     elif wrong_count == 1:
         hint1 = (problem.get("hint_1") or "").strip() or "没关系呀！再仔细读一遍题目里的关键数字，看看谁和谁有关系？"
-        reply = f"🌟 别灰心，你填的 {res.get('parsed_value')} 离真相还差一点点！\n线索 1：{hint1}"
+        reply = f"🤔 差一点点！你刚才填了「{res.get('parsed_value')}」，还没命中真相哦～\n\n🔍 我先帮你把题目重点标亮啦！\n💡 线索 1：{hint1}"
+        extra["auto_highlights"] = problem.get("highlights") or []
     else:
         hint2 = (problem.get("hint_2") or "").strip() or "咱们把题目拆成两小步，点一下上面的【🎨 画图看】或【🧩 拆一步】吧！"
-        reply = f"🧭 加油小侦探，我们快找到答案啦！\n线索 2：{hint2}"
+        reply = f"🧭 加油小侦探！你刚才填了「{res.get('parsed_value')}」，离答案越来越近啦～\n\n🎨 我把彩色线段图展开给你看！\n💡 线索 2：{hint2}"
+        extra["auto_svg"] = problem.get("svg") or render_diagram_svg(problem.get("diagram"))
 
     return {
         "wrong_count": wrong_count,
         "reply": reply,
         "solved": False,
         "reveal_solution": False,
+        "extra_payload": extra,
     }
 
 

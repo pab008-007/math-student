@@ -282,10 +282,41 @@
       gap: 14px;
       align-items: flex-start;
       background: #F0F9FF;
-      border: 2px solid #BAE6FD;
+      border: 2.5px solid #BAE6FD;
       border-radius: 18px;
       padding: 16px 18px;
       margin-bottom: 18px;
+      transition: background 0.25s, border-color 0.25s;
+    }
+    .mascot-bubble.bubble-wrong {
+      background: #FFF7ED;
+      border-color: #FB923C;
+      animation: shake 0.36s ease;
+    }
+    .mascot-bubble.bubble-ok {
+      background: #F0FDF4;
+      border-color: #4ADE80;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .attempt-badge {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #FFEDD5;
+      color: #C2410C;
+    }
+    .attempt-badge.ok {
+      background: #DCFCE7;
+      color: #15803D;
     }
     .mascot-avatar {
       font-size: 38px;
@@ -435,9 +466,12 @@
       <div class="helper-area" id="splitArea"></div>
 
       <!-- 小助手对话气泡 -->
-      <div class="mascot-bubble">
+      <div class="mascot-bubble" id="mascotBubble">
         <div class="mascot-avatar" id="mascotAvatar">🦖</div>
-        <div class="mascot-text" id="mascotText">小侦探你好！仔细读一读题目，把你的答案或算式填在下面吧；如果有点绕，随时点上面的魔法按钮哦！</div>
+        <div style="flex:1;">
+          <div id="attemptBadge"></div>
+          <div class="mascot-text" id="mascotText">小侦探你好！仔细读一读题目，把你的答案或算式填在下面吧；如果有点绕，随时点上面的魔法按钮哦！</div>
+        </div>
       </div>
 
       <!-- 答题 & 自由提问 -->
@@ -554,6 +588,7 @@
         document.getElementById("answerInput").value = "";
         document.getElementById("answerInput").disabled = false;
         document.getElementById("submitBtn").disabled = false;
+        setMascotStyle("normal", "");
         document.getElementById("mascotText").textContent =
           "新案子来啦！小侦探先慢慢读题，填数字或算式都可以；卡壳了就点上面的 🔍划重点、🎨画图看 或 🧩拆一步 哦！";
         document.getElementById("answerInput").focus();
@@ -618,6 +653,16 @@
       }
     }
 
+    function setMascotStyle(kind, badgeHtml) {
+      const bubble = document.getElementById("mascotBubble");
+      const badge = document.getElementById("attemptBadge");
+      bubble.classList.remove("bubble-wrong", "bubble-ok");
+      void bubble.offsetWidth; // 强制重播抖动动画
+      if (kind === "wrong") bubble.classList.add("bubble-wrong");
+      if (kind === "ok") bubble.classList.add("bubble-ok");
+      badge.innerHTML = badgeHtml || "";
+    }
+
     async function submitAnswer() {
       const input = document.getElementById("answerInput");
       const val = input.value.trim();
@@ -636,7 +681,23 @@
         const data = await res.json();
         document.getElementById("mascotText").textContent = data.reply;
 
+        // 答错时自动触发高亮或线段图，让孩子一眼看清提示！
+        if (data.extra && data.extra.auto_highlights && data.extra.auto_highlights.length) {
+          highlightQuestion(data.extra.auto_highlights);
+        }
+        if (data.extra && data.extra.auto_svg) {
+          const box = document.getElementById("diagramArea");
+          box.innerHTML = data.extra.auto_svg;
+          box.classList.add("visible");
+        }
+
         if (data.solved || data.reveal_solution) {
+          setMascotStyle(
+            data.solved ? "ok" : "wrong",
+            data.solved
+              ? `<span class="attempt-badge ok">✅ 回答正确！破案成功</span>`
+              : `<span class="attempt-badge">📘 已为你揭晓完整破案步骤</span>`
+          );
           input.disabled = true;
           const nextBar = document.getElementById("nextBar");
           nextBar.classList.add("visible");
@@ -649,10 +710,15 @@
           }
           if (data.solved) fireConfetti();
         } else {
+          setMascotStyle(
+            "wrong",
+            `<span class="attempt-badge">❌ 还没答对哦 · 已提示第 ${data.wrong_count}/3 次</span>`
+          );
           input.value = "";
           input.focus();
           document.getElementById("submitBtn").disabled = false;
         }
+        document.getElementById("mascotBubble").scrollIntoView({ behavior: "smooth", block: "nearest" });
       } finally {
         isBusy = false;
       }
