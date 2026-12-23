@@ -33,6 +33,7 @@ memory = LearningMemory()
 
 # 内存保存当前进行中的题目会话（隐藏标准答案，防止前端直接看到）
 SESSIONS: dict[str, dict[str, Any]] = {}
+RECENT_EXPRS: list[str] = []  # 记录最近 8 道题的算式，防重复出题
 
 # 后台预生成池：孩子看页面/做当前题时，后台悄悄把下一道题生成并验算好，实现点“开始新冒险”秒出！
 _PREFETCH_POOL = ThreadPoolExecutor(max_workers=2)
@@ -66,8 +67,14 @@ def _generate_bundle(grade: int, theme: str, topic_id: str) -> dict[str, Any]:
             "topic_id": real_topic_id,
             "theme": theme,
             "weakness_note": weakness_note,
+            "recent_exprs": list(RECENT_EXPRS[-8:]),
         }
     )
+    expr_val = str(gen_out.get("problem", {}).get("expr", "")).strip()
+    if expr_val:
+        RECENT_EXPRS.append(expr_val)
+        if len(RECENT_EXPRS) > 12:
+            del RECENT_EXPRS[:-12]
     return {
         "grade": grade,
         "theme": theme,
